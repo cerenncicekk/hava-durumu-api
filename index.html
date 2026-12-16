@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Canlı Hava Durumu Veri Uygulaması</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(135deg, #1b3022, #2d4f38);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      color: #1e2923;
+    }
+    .kart {
+      background: #ffffff;
+      width: 100%;
+      max-width: 440px;
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+    .etiket {
+      display: inline-block;
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 99px;
+      margin-bottom: 10px;
+    }
+    h1 { font-size: 22px; color: #1b3022; margin-bottom: 6px; }
+    p.aciklama { font-size: 13.5px; color: #5a6b60; margin-bottom: 20px; }
+    .kontrol-grubu {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    select, button {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    select {
+      flex: 1;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+    }
+    button {
+      background: #e09f1f;
+      color: #1b241e;
+      border: none;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #c98b12; }
+    .durum-kutusu {
+      padding: 20px;
+      border-radius: 10px;
+      text-align: center;
+      background: #f4f6f4;
+      border: 1px solid #dce3de;
+    }
+    .yukleniyor { color: #2d4f38; font-weight: 600; }
+    .hata {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #991b1b;
+    }
+    .derece {
+      font-size: 42px;
+      font-weight: 800;
+      color: #1b3022;
+      margin: 8px 0;
+    }
+    .detay-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+      font-size: 13px;
+    }
+    .detay-item {
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+  <div class="kart">
+    <span class="etiket">HAFTA 11 • ÜCRETSİZ API VERİ UYGULAMASI</span>
+    <h1>Bölgesel Hava Durumu İzleyici</h1>
+    <p class="aciklama">Open-Meteo API üzerinden anlık meteoroloji verilerini çeker.</p>
+
+    <div class="kontrol-grubu">
+      <select id="sehir-secimi">
+        <option value="40.1885,29.0610">Bursa (Uludağ Bölgesi)</option>
+        <option value="41.0082,28.9784">İstanbul</option>
+        <option value="39.9334,32.8597">Ankara</option>
+        <option value="38.4237,27.1428">İzmir</option>
+        <option value="hatali">Hatalı İstek Simülasyonu (Test)</option>
+      </select>
+      <button id="getir-btn">Veri Çek</button>
+    </div>
+
+    <div id="sonuc-alani" class="durum-kutusu">
+      <p class="yukleniyor">Veriler yükleniyor...</p>
+    </div>
+  </div>
+
+  <script>
+    const sehirSecimi = document.getElementById("sehir-secimi");
+    const getirBtn = document.getElementById("getir-btn");
+    const sonucAlani = document.getElementById("sonuc-alani");
+
+    async function havaDurumuGetir() {
+      const secim = sehirSecimi.value;
+      const sehirAdi = sehirSecimi.options[sehirSecimi.selectedIndex].text;
+
+      // 1. Yükleniyor durumu
+      sonucAlani.className = "durum-kutusu";
+      sonucAlani.innerHTML = `<p class="yukleniyor">⏳ ${sehirAdi} için API'den canlı veriler yükleniyor...</p>`;
+
+      try {
+        if (secim === "hatali") {
+          throw new Error("Geçersiz koordinat parametresi: API sunucusu 400 Bad Request döndürdü.");
+        }
+
+        const [lat, lon] = secim.split(",");
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m`;
+
+        const yanit = await fetch(url);
+        if (!yanit.ok) {
+          throw new Error(`Sunucu hatası oluştu (HTTP ${yanit.status})`);
+        }
+
+        const veri = await yanit.json();
+        const anlik = veri.current;
+
+        // 2. Başarılı veri gösterimi
+        sonucAlani.innerHTML = `
+          <strong>${sehirAdi}</strong>
+          <div class="derece">${anlik.temperature_2m} °C</div>
+          <div class="detay-grid">
+            <div class="detay-item">
+              <span>Bağıl Nem</span><br />
+              <strong>%${anlik.relative_humidity_2m}</strong>
+            </div>
+            <div class="detay-item">
+              <span>Rüzgar Hızı</span><br />
+              <strong>${anlik.wind_speed_10m} km/s</strong>
+            </div>
+          </div>
+        `;
+      } catch (hata) {
+        // 3. Hata durumu
+        sonucAlani.className = "durum-kutusu hata";
+        sonucAlani.innerHTML = `
+          <strong>⚠️ Veri Alınamadı</strong>
+          <p style="margin-top:6px; font-size:13px;">${hata.message}</p>
+        `;
+      }
+    }
+
+    getirBtn.addEventListener("click", havaDurumuGetir);
+    window.addEventListener("DOMContentLoaded", havaDurumuGetir);
+  </script>
+</body>
+</html>
